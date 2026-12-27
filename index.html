@@ -34,13 +34,14 @@ button,input,select{font:inherit;color:inherit}button{min-height:44px;border:0;b
 #hello{max-width:440px;margin:auto;padding:calc(56px + env(safe-area-inset-top,0px)) 20px 32px;text-align:center}#hello h1{font-size:34px;margin:18px 0 8px}#hello form{display:grid;gap:12px;margin:28px 0 12px;text-align:left}
 label{display:block;font-size:14px;color:var(--mut)}input,select{display:block;width:100%;min-height:50px;margin-top:5px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font-size:16px;-webkit-appearance:none;appearance:none}#hello input{background:var(--card)}
 select{padding-right:36px;background-image:linear-gradient(45deg,#0000 50%,var(--mut) 50%),linear-gradient(-45deg,#0000 50%,var(--mut) 50%);background-size:7px 7px;background-position:right 20px center,right 13px center;background-repeat:no-repeat}
-.err{color:var(--hot);font-weight:600;font-size:15px}
+.err{color:var(--hot);font-weight:600;font-size:15px}.good{color:var(--link);font-weight:600;font-size:15px}button:disabled{opacity:.55}#setup{text-align:left;margin-top:28px}#setup .card,#inv .card{display:grid;gap:12px}#wait{margin-top:28px}
 </style>
 <section id="hello" hidden>
 <svg width="112" height="96" viewBox="0 0 112 96" aria-hidden="true"><rect x="4" y="46" width="20" height="50" rx="6" fill="#1fa899"/><rect x="32" y="24" width="20" height="72" rx="6" fill="#1fa899"/><rect x="60" y="58" width="20" height="38" rx="6" fill="#c9812f"/><rect x="88" y="0" width="20" height="96" rx="6" fill="#5ad1c4"/></svg>
 <h1>Фінанси</h1><p class="mut" style="font-size:16px">Доходи й витрати всієї родини в одному місці</p>
-<form id="hf" novalidate><label>Як тебе звати?<input id="h-name" autocomplete="given-name" maxlength="30"></label><p class="err" id="herr" role="alert" hidden></p><button class="main" style="min-height:52px">Почати облік</button></form>
-<button class="txt" data-a="demo">Спершу подивитися приклад</button>
+<div id="auth"><form id="fa" novalidate><label id="a-nl">Імʼя<input id="a-name" autocomplete="given-name" maxlength="30"></label><label>Електронна пошта<input id="a-mail" type="email" autocomplete="email" inputmode="email" autocapitalize="none"></label><label>Пароль<input id="a-pass" type="password"></label><p class="err" id="aerr" role="alert" hidden></p><p class="good" id="aok" role="status" hidden></p><button class="main" id="a-go" style="min-height:52px"></button></form>
+<button class="txt" data-a="forgot" id="a-forgot">Не памʼятаю пароль</button><br><button class="txt" data-a="swap" id="a-swap"></button><br><button class="txt" data-a="demo">Спершу подивитися приклад</button></div>
+<div id="setup" hidden></div><p id="wait" class="mut" hidden>Завантажую…</p>
 </section>
 
 <main id="app" hidden>
@@ -53,6 +54,7 @@ select{padding-right:36px;background-image:linear-gradient(45deg,#0000 50%,var(-
 .pay{min-height:44px;padding:8px 12px;font-size:14px}
 </style>
 <div id="demo" class="card" hidden><span>Це приклад із вигаданими сумами</span><button class="main" data-a="own">Почати свій</button></div>
+<div id="inv"></div>
 <section data-p="home"></section>
 <style>
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:14px;background:var(--card);margin-bottom:12px}.seg button{padding:6px 4px;border-radius:11px;background:none;color:var(--mut);font-size:15px}.seg [aria-pressed=true]{background:var(--track);color:var(--ink)}
@@ -91,8 +93,10 @@ dialog{width:100%;max-width:560px;max-height:94dvh;margin:auto auto 0;padding:16
 </nav>
 <div id="toast" role="status" hidden><span></span><button data-a="undo">Скасувати</button></div>
 <dialog id="df" aria-labelledby="fh"><form id="ff" novalidate></form></dialog>
-<dialog id="dq" aria-labelledby="qt"><h2 id="qt" style="margin-bottom:8px"></h2><p id="qm" class="mut" style="font-size:16px"></p><div class="two" style="margin-top:20px;gap:10px"><button data-a="no">Ні, залишити</button><button class="red" data-a="yes" id="qy"></button></div></dialog>
+<dialog id="dq" aria-labelledby="qt"><h2 id="qt" style="margin-bottom:8px"></h2><p id="qm" class="mut" style="font-size:16px"></p><div class="two" style="margin-top:20px;gap:10px"><button data-a="no" id="qn"></button><button class="red" data-a="yes" id="qy"></button></div></dialog>
 
+<script src="config.js"></script>
+<script src="cloud.js"></script>
 <script>
 {
 const $=i=>document.getElementById(i),KEY='fin1',P=p=>document.querySelector(`[data-p=${p}]`);
@@ -120,9 +124,12 @@ const range=(t,o)=>{const d=new Date();let a,b,name,s,za;if(t==='w'){a=new Date(
 const OUT=['Продукти','Дім і комуналка','Авто','Діти','Здоровʼя','Одяг','Кафе й розваги','Подарунки'],INC=['Зарплата','Підробіток','Подарунок'];
 const blank=name=>({people:[{id:'p1',name}],accs:[{id:'a1',name:'Картка',cur:'UAH',start:0},{id:'a2',name:'Готівка',cur:'UAH',start:0}],recs:[],plans:[],goals:[],rates:{USD:44.82,EUR:47.94,date:'2026-12-28'},
  cats:[...OUT.map((n,i)=>({id:'o'+i,kind:'out',name:n})),{id:'ox',kind:'out',name:'Інше'},...INC.map((n,i)=>({id:'i'+i,kind:'in',name:n})),{id:'ix',kind:'in',name:'Інше'}]});
-let S=null,demo=false,view='home',me='',st={t:'m',o:0,k:'out'},F={q:'',who:'',cat:''},more=60;
+let S=null,demo=false,mode='load',ready=false,user=null,fid='',fam=null,fams=[],inv=[],view='home',me='',st={t:'m',o:0,k:'out'},F={q:'',who:'',cat:''},more=60;
 const store=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}},load=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
-const save=()=>{if(!demo&&!store(KEY,JSON.stringify(S)))toast('Не вдалося зберегти на цьому пристрої')};
+const KS=['people','accs','recs','plans','goals','cats'],Cloud=window.Cloud;
+const save=()=>{if(!demo&&fid)Cloud.push(S).catch(()=>toast('Не вдалося зберегти. Перевір інтернет і спробуй ще раз'))};
+// порядок: люди за часом додавання, категорії стандартні, свої, наприкінці «Інше»
+const cn=c=>c.id==='ox'||c.id==='ix'?9:/^[oi]\d$/.test(c.id)?+c.id[1]:8,sort=(k,L)=>k==='cats'?L.sort((a,b)=>(a.kind<b.kind?1:a.kind>b.kind?-1:0)||cn(a)-cn(b)||(a.id<b.id?-1:1)):k==='people'?L.sort((a,b)=>(a.t||0)-(b.t||0)):L;
 const by=(k,id)=>S[k].find(x=>x.id===id),rate=c=>c==='UAH'?1:S.rates[c],curOf=r=>by('accs',r.acc)?.cur||'UAH',inU=r=>r.sum*(r.rate||1);
 const bal=a=>r2(S.recs.reduce((s,r)=>s+(r.acc===a.id?(r.kind==='in'?r.sum:-r.sum):0)+(r.kind==='move'&&r.to===a.id?r.sumTo:0),a.start||0));
 const have=g=>r2(S.recs.reduce((s,r)=>s+(r.goal===g.id?r.sumTo:0),0)),total=()=>S.accs.reduce((s,a)=>s+bal(a)*rate(a.cur),0);
@@ -130,7 +137,7 @@ const sum=(k,a,b,f)=>S.recs.reduce((s,r)=>s+(r.kind===k&&r.date>=a&&r.date<=b&&(
 const order=()=>S.recs.slice().sort((a,b)=>b.date.localeCompare(a.date)||(b.t||0)-(a.t||0)),whoName=id=>by('people',id)?.name||'';
 const plansUp=()=>S.plans.slice().sort((a,b)=>a.next.localeCompare(b.next));
 
-function sample(){const s=blank('Тато');s.people.push({id:'p2',name:'Мама'},{id:'p3',name:'Донька'});s.accs.push({id:'a3',name:'Долари',cur:'USD',start:1200},{id:'a4',name:'Євро',cur:'EUR',start:450});
+function sample(){const s=blank('Тато');s.people[0].uid='demo';s.people.push({id:'p2',name:'Мама'},{id:'p3',name:'Донька'});s.accs.push({id:'a3',name:'Долари',cur:'USD',start:1200},{id:'a4',name:'Євро',cur:'EUR',start:450});
  const T=now(),y=D(T).getFullYear(),m=D(T).getMonth();let t=1;const put=(kind,date,sum,cat,who,acc,note='')=>{if(date<=T)s.recs.push({id:'d'+t,t:t++,kind,date,sum,cat,who,acc,note})};
  [[1.17,78000],[1.26,80000],[1.11,82000],[1.05,79000],[.94,83000],[1,84500]].forEach(([k,inc],i)=>{const day=d=>iso(new Date(y,m-5+i,d,12)),R=n=>Math.round(n*k/10)*10;
   put('in',day(5),inc-36500,'i0','p1','a1');put('in',day(1),36500,'i0','p2','a1');
@@ -173,14 +180,14 @@ ${e?`<div class="card"><div class="fig" style="margin:0"><span><small>У сер�
 <div class="card"><h2 style="margin-bottom:6px">${k==='out'?'На що пішли гроші':'Звідки гроші'}</h2>${bars(cats,'cat')||`<p class="mut">${k==='out'?'Витрат':'Доходів'} за цей період немає</p>`}</div>
 ${who.length?`<div class="card"><h2 style="margin-bottom:6px">${k==='out'?'Хто витратив':'Хто заробив'}</h2>${bars(who,'who')}</div>`:''}`},
  fam(){const row=(a,n,s,x='')=>`<button class="row" data-a="${a}"><span>${esc(n)}${s?`<small>${esc(s)}</small>`:''}</span>${x}${arrow}</button>`,E={w:'щотижня',m:'щомісяця',y:'щороку'},sec=(h,a,b)=>`<div class="card"><div class="hd"><h2>${h}</h2><button class="txt" data-a="${a}">Додати</button></div>${b}</div>`,th=document.documentElement.dataset.t;
-  return `<h1>Родина</h1>${sec('Хто веде облік','person',S.people.map(p=>row('person:'+p.id,p.name,p.id===me?'Записує на цьому телефоні':'')).join(''))}
+  return `<h1>Родина</h1>${sec('Члени родини','person',S.people.map(p=>row('person:'+p.id,p.name,p.id===me?'Це ти':p.uid?'Має доступ':p.mail?'Запрошено: '+p.mail:'Без доступу')).join(''))}
 ${sec('Рахунки','account',S.accs.map(a=>row('account:'+a.id,a.name,'',`<b>${money(bal(a),a.cur)}</b>`)).join(''))}
 ${sec('Регулярні платежі','plan',plansUp().map(p=>row('plan:'+p.id,p.title,`${cap(E[p.every])}, наступний ${when(p.next)}`,`<b class="${p.kind==='in'?'in':''}">${p.kind==='in'?'+':''}${money(p.sum,by('accs',p.acc)?.cur)}</b>`)).join('')||'<p class="mut" style="margin-top:8px">Ще немає</p>')}
 ${sec('Цілі','goal',S.goals.map(g=>row('goal:'+g.id,g.name,`${money(have(g),g.cur)} із ${money(g.target,g.cur)}`)).join('')||'<p class="mut" style="margin-top:8px">Ще немає</p>')}
 ${sec('Категорії','cat1',`<div class="chips" style="margin-top:10px">${S.cats.filter(c=>!/x$/.test(c.id)).map(c=>`<button data-a="cat1:${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>`)}
 <div class="card"><div class="hd"><h2>Курс валют</h2><button class="txt" data-a="rates">Змінити</button></div><p style="margin-top:8px">1 $ = ${num(S.rates.USD)} ₴, 1 € = ${num(S.rates.EUR)} ₴</p><small>Станом на ${dm(S.rates.date)}</small></div>
 <div class="card"><h2 style="margin-bottom:10px">Тема</h2><div class="seg" role="group" aria-label="Тема" style="margin:0;background:var(--bg)"><button data-a="theme:dark" aria-pressed="${th==='dark'}">Темна</button><button data-a="theme:light" aria-pressed="${th==='light'}">Світла</button></div></div>
-${demo?'':'<button class="txt red" data-a="wipe">Видалити всі дані</button>'}`}
+${demo?'':account()}`}
 };
 function list(){const o=(v,L,all)=>`<option value="">${all}</option>`+L.map(x=>`<option value="${esc(x.id)}"${x.id===v?' selected':''}>${esc(x.name)}</option>`).join('');$('q').value=F.q;$('f-who').innerHTML=o(F.who,S.people,'Уся родина');
  $('f-cat').innerHTML=o(F.cat,S.cats.map(c=>c.id==='ix'?{...c,name:'Інше (дохід)'}:c),'Усі категорії');
@@ -188,14 +195,18 @@ function list(){const o=(v,L,all)=>`<option value="">${all}</option>`+L.map(x=>`
  const q=F.q.trim().toLowerCase(),L=order().filter(r=>(!F.who||r.who===F.who)&&(!F.cat||r.cat===F.cat)&&(!F.kind||r.kind===F.kind)&&(!F.acc||r.acc===F.acc||r.to===F.acc)&&(!F.a||r.date>=F.a&&r.date<=F.b)&&(!q||[by('cats',r.cat)?.name,r.note,by('accs',r.acc)?.name,whoName(r.who),by('goals',r.goal)?.name,back(r.sum)].join(' ').toLowerCase().includes(q)));
  let h='',d='';L.slice(0,more).forEach(r=>{if(r.date!==d){if(d)h+='</div>';d=r.date;const e=L.reduce((s,x)=>s+(x.date===d&&x.kind==='out'?inU(x):0),0);h+=`<div class="day"><span>${cap(when(d))}</span><span>${e?uah(-e):''}</span></div><div class="card list">`}h+=recRow(r)});
  $('list').innerHTML=h?h+'</div>'+(L.length>more?'<button data-a="more" style="width:100%;margin-top:14px">Показати ще</button>':''):`<p class="mut">${S.recs.length?'Нічого не знайдено':'Записів ще немає. Натисни «+», щоб додати перший.'}</p>`}
-function draw(){const on=!!S;$('hello').hidden=on;$('app').hidden=$('nav').hidden=!on;if(!on)return;$('demo').hidden=!demo;
+function draw(){const on=!!S&&(demo||mode==='in'&&ready);$('hello').hidden=on;$('app').hidden=$('nav').hidden=!on;$('auth').hidden=mode!=='out';$('setup').hidden=mode!=='setup';$('wait').hidden=mode==='out'||mode==='setup';
+ if(!on){if(mode==='setup')$('setup').innerHTML=setup();return}
+ $('demo').hidden=!demo;$('inv').innerHTML=demo?'':inv.map(invCard).join('');
  for(const p of ['home','stat','recs','fam'])P(p).hidden=p!==view;document.querySelectorAll('#nav [data-go]').forEach(b=>b.dataset.go===view?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
  view==='recs'?list():P(view).innerHTML=V[view]()}
 const go=v=>{view=v;more=60;draw();scrollTo(0,0)},upd=()=>{save();draw()};
 let tm,undo=null;function toast(t,u){undo=u||null;const b=$('toast');b.firstElementChild.textContent=t;b.lastElementChild.hidden=!u;b.hidden=false;clearTimeout(tm);tm=setTimeout(()=>b.hidden=true,6000)}
-// зміна зі «Скасувати»: запамʼятовуємо весь стан до неї
-const change=(t,f)=>{const was=JSON.stringify(S);f();upd();toast(t,()=>{S=JSON.parse(was);upd()})};
-let yes=null;const ask=(t,m,b,f)=>{$('qt').textContent=t;$('qm').textContent=m;$('qy').textContent=b;yes=f;$('dq').showModal()};
+// зміна зі «Скасувати»
+// повертаємо лише змінене нами: за цей час рідні могли додати своє
+const copy=()=>Object.fromEntries(KS.map(k=>[k,new Map(S[k].map(x=>[x.id,JSON.stringify(x)]))]));
+const change=(t,f)=>{const was=copy();f();const is=copy();upd();toast(t,()=>{for(const k of KS){const m=new Map(S[k].map(x=>[x.id,x]));for(const id of is[k].keys())if(!was[k].has(id))m.delete(id);for(const [id,j] of was[k])if(is[k].get(id)!==j)m.set(id,JSON.parse(j));S[k]=sort(k,[...m.values()])}upd()})};
+let yes=null,btn=null,fresh=false;const why=e=>ERR[e?.code]||'Не вийшло. Спробуй ще раз',net=()=>toast('Не вийшло. Перевір інтернет і спробуй ще раз'),busy=async(b,f)=>{b.disabled=true;try{return await f()}finally{b.disabled=false}};const ask=(t,m,b,f,no='Ні, залишити')=>{$('qn').textContent=no;$('qy').className=no==='Пізніше'?'main':'red';$('qt').textContent=t;$('qm').textContent=m;$('qy').textContent=b;yes=f;$('dq').showModal()};
 
 // ---- одна форма на все: c.f(v) повертає поля, c.save(v) повертає [помилка, поле] або нічого
 let c0=null,v={};
@@ -204,7 +215,7 @@ function paint(foc){const x=f=>{const id='f-'+f.k,val=esc(v[f.k]??'');
  if(f.type==='hint')return `<p class="hint">${esc(f.label)}</p>`;
  if(f.type==='seg'||f.type==='chips')return `<div>${f.label?`<div class="lbl">${f.label}</div>`:''}<div class="${f.type}" role="group" aria-label="${esc(f.label||f.aria)}" id="${id}">${f.opts.map(([a,b])=>`<button type="button" data-k="${f.k}" data-v="${esc(a)}" aria-pressed="${v[f.k]===a}">${esc(b)}</button>`).join('')}</div></div>`;
  if(f.type==='select')return `<label>${f.label}<select id="${id}" data-k="${f.k}">${f.opts.map(([a,b])=>`<option value="${esc(a)}"${v[f.k]===a?' selected':''}>${esc(b)}</option>`).join('')}</select></label>`;
- return `<label>${f.label}<input id="${id}" data-k="${f.k}" value="${val}" ${f.type==='date'?'type="date"':f.type==='sum'?`inputmode="decimal" autocomplete="off" class="${f.big?'sum':''}" placeholder="0"`:`maxlength="${f.max||60}" autocomplete="off"`}></label>`};
+ return `<label>${f.label}<input id="${id}" data-k="${f.k}" value="${val}" ${f.type==='date'?'type="date"':f.type==='mail'?'type="email" inputmode="email" autocapitalize="none" autocomplete="off"':f.type==='pass'?'type="password" autocomplete="current-password"':f.type==='sum'?`inputmode="decimal" autocomplete="off" class="${f.big?'sum':''}" placeholder="0"`:`maxlength="${f.max||60}" autocomplete="off"`}></label>`};
  $('ff').innerHTML=`<div class="hd"><h2 id="fh">${esc(c0.title(v))}</h2><button type="button" data-a="close">Закрити</button></div>${c0.f(v).map(x).join('')}<p class="err" id="ferr" role="alert" hidden></p><button class="main">${c0.btn||'Зберегти'}</button>${(c0.extra||[]).map((e,i)=>`<button type="button" class="txt ${e[2]||''}" data-a="ex:${i}">${esc(e[0])}</button>`).join('')}`;
  if(foc)document.querySelector(`#ff [data-k="${foc[0]}"][data-v="${CSS.escape(foc[1])}"]`)?.focus({preventScroll:true})}
 $('ff').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;v[k]=e.target.value;if(e.target.tagName==='SELECT'){paint();$('f-'+k).focus({preventScroll:true})}});
@@ -212,7 +223,7 @@ $('ff').addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)
 $('ff').onsubmit=e=>{e.preventDefault();const r=c0.save(v);if(r){$('ferr').textContent=r[0];$('ferr').hidden=false;const n=$('f-'+r[1]);n?.focus();$('ferr').scrollIntoView({block:'nearest'});return}$('df').close();upd()};
 const opt=k=>S[k].map(x=>[x.id,x.name]),accOpt=()=>S.accs.map(a=>[a.id,`${a.name}, ${money(bal(a),a.cur)}`]),curA=id=>by('accs',id)?.cur||'UAH';
 const bad='Впиши суму, наприклад 250 або 99,50',put=(k,id,o)=>{const x=id&&by(k,id);if(x)Object.assign(x,o);else S[k].push({id:uid(),...o})};
-const mine=()=>by('people',me)?me:S.people[0].id;
+const mine=()=>by('people',me)?me:S.people[0]?.id;
 
 const recForm=(r,pre)=>form({v:r?{...r,sum:back(r.sum),sumTo:back(r.sumTo)}:{kind:'out',sum:'',acc:load('fin-acc')&&by('accs',load('fin-acc'))?load('fin-acc'):S.accs[0].id,who:mine(),date:now(),note:'',...pre},
  title:v=>r?'Запис':{out:'Нова витрата',in:'Новий дохід',move:'Переказ між рахунками'}[v.kind],
@@ -239,32 +250,73 @@ const planForm=p=>form({v:p?{...p,sum:back(p.sum)}:{kind:'out',title:'',sum:'',a
  save(v){const s=parse(v.sum);if(!v.title.trim())return ['Впиши назву','title'];if(!(s>0))return [bad,'sum'];if(!v.next)return ['Вибери дату','next'];if(!v.cat)return ['Вибери категорію','cat'];put('plans',p?.id,{kind:v.kind,title:v.title.trim(),sum:s,every:v.every,next:v.next,day:p&&p.next===v.next?p.day:D(v.next).getDate(),cat:v.cat,acc:v.acc});toast('Платіж збережено')},
  extra:p?[['Видалити платіж',()=>change('Платіж видалено',()=>S.plans=S.plans.filter(x=>x.id!==p.id)),'red']]:[]});
 const accForm=a=>form({v:a?{name:a.name,cur:a.cur,now:back(Math.abs(bal(a)))}:{name:'',cur:'UAH',now:''},title:()=>a?'Рахунок':'Новий рахунок',f:v=>[{k:'name',type:'text',label:'Назва, наприклад Картка або Готівка'},...(a?[]:[{k:'cur',type:'chips',label:'Валюта',opts:CUR}]),{k:'now',type:'sum',big:1,label:'Скільки там зараз, '+SYM[v.cur]},...(a?[{type:'hint',label:'Якщо змінити цю суму, залишок виправиться без нового запису'}]:[])],
- save(v){const n=v.now===''?0:parse(v.now);if(!v.name.trim())return ['Впиши назву','name'];if(isNaN(n))return [bad,'now'];if(a){const same=v.now===back(Math.abs(bal(a)));a.name=v.name.trim();if(!same)a.start=r2((a.start||0)+n-bal(a))}else S.accs.push({id:uid(),name:v.name.trim(),cur:v.cur,start:n});toast('Рахунок збережено')},
+ save(v){const n=v.now===''?0:parse(v.now);if(!v.name.trim())return ['Впиши назву','name'];if(isNaN(n))return [bad,'now'];a=a&&by('accs',a.id)||null;if(a){const same=v.now===back(Math.abs(bal(a)));a.name=v.name.trim();if(!same)a.start=r2((a.start||0)+n-bal(a))}else S.accs.push({id:uid(),name:v.name.trim(),cur:v.cur,start:n});toast('Рахунок збережено')},
  extra:a&&S.accs.length>1?[['Видалити рахунок',()=>S.recs.some(r=>r.acc===a.id||r.to===a.id)||S.plans.some(p=>p.acc===a.id)?toast('На цьому рахунку є записи або платежі, тому його не видалити'):change('Рахунок видалено',()=>S.accs=S.accs.filter(x=>x.id!==a.id)),'red']]:[]});
-const personForm=p=>form({v:{name:p?.name||''},title:()=>p?p.name:'Новий член родини',f:()=>[{k:'name',type:'text',label:'Імʼя',max:30}],save(v){if(!v.name.trim())return ['Впиши імʼя','name'];put('people',p?.id,{name:v.name.trim()});toast('Збережено')},
- extra:p?[...(p.id!==me?[['Це я, записувати від цього імені',()=>{me=p.id;if(!demo)store('fin-me',me);draw();toast('Нові записи будуть від імені '+p.name)}]]:[]),...(S.people.length>1?[['Видалити',()=>S.recs.some(r=>r.who===p.id)?toast('Є записи від цього імені, тому його не видалити'):change('Видалено',()=>S.people=S.people.filter(x=>x.id!==p.id)),'red']]:[])]:[]});
+const okMail=m=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m),link=()=>location.href.split(/[?#]/)[0];
+const sendInv=(name,mail)=>ask(`Запрошення для «${name}» готове`,`Надішли посилання: листа додаток сам не надсилає. Далі треба створити акаунт саме на ${mail}, підтвердити пошту з листа й натиснути «Приєднатися».`,'Надіслати посилання',async()=>{const text=`Приєднуйся до нашого обліку у «Фінансах». Створи акаунт на пошту ${mail}: ${link()}`;
+ try{if(navigator.share)return await navigator.share({text})}catch(e){if(e.name==='AbortError')return}try{await navigator.clipboard.writeText(text);toast('Текст запрошення скопійовано')}catch(e){toast('Надішли це посилання: '+link())}},'Пізніше');
+const personForm=p=>form({v:{name:p?.name||'',mail:p?.mail||''},title:()=>p?p.name:'Новий член родини',btn:p?'':'Додати',f:()=>[{k:'name',type:'text',label:'Імʼя',max:30},...(p?.uid?[]:[{k:'mail',type:'mail',label:'Електронна пошта'},{type:'hint',label:'За цією поштою людина приєднається зі свого телефона й бачитиме всі записи. Без пошти вона буде лише в списку.'}])],
+ save(v){const name=v.name.trim(),mail=v.mail.trim().toLowerCase(),was=p?.mail||'';if(!name)return ['Впиши імʼя','name'];if(mail&&!okMail(mail))return ['Перевір адресу пошти','mail'];if(mail&&mail===user?.email.toLowerCase())return ['Це твоя власна пошта','mail'];if(mail&&S.people.some(x=>x.mail===mail&&x.id!==p?.id))return ['Цю пошту вже запрошено','mail'];
+  const o={name};if(!p)o.t=Date.now();if(mail)o.mail=mail;const x=p&&by('people',p.id);if(x&&!mail)delete x.mail;put('people',p?.id,o);
+  if(!demo&&mail!==was){if(was)Cloud.uninvite(was).catch(net);if(mail)Cloud.invite(mail).catch(net)}toast('Збережено');if(mail&&mail!==was&&!demo)setTimeout(()=>sendInv(name,mail),0)},
+ extra:p?[...(p.mail?[['Надіслати запрошення ще раз',()=>sendInv(p.name,p.mail)]]:[]),
+  ...(p.uid&&p.id!==me&&fam?.owner===user?.uid&&!demo?[['Забрати доступ',()=>ask(`Забрати доступ: ${p.name}?`,'Усі записи залишаться, але ця людина більше їх не бачитиме.','Забрати доступ',()=>Cloud.kick(p.uid).then(()=>{const x=by('people',p.id);if(x)delete x.uid;upd();toast('Доступ забрано')}).catch(net)),'red']]:[]),
+  ...(!p.uid?[['Видалити',()=>{if(S.recs.some(r=>r.who===p.id))return toast('Є записи від цього імені, тому його не видалити');if(p.mail&&!demo)Cloud.uninvite(p.mail).catch(net);change('Видалено',()=>S.people=S.people.filter(x=>x.id!==p.id))},'red']]:[])]:[]});
 const catForm=c=>form({v:c?{...c}:{kind:'out',name:''},title:()=>c?'Категорія':'Нова категорія',f:()=>[...(c?[]:[{k:'kind',type:'seg',aria:'Вид',opts:[['out','Витрати'],['in','Доходи']]}]),{k:'name',type:'text',label:'Назва',max:30}],
- save(v){if(!v.name.trim())return ['Впиши назву','name'];if(c)c.name=v.name.trim();else{const i=S.cats.findIndex(x=>x.id===(v.kind==='out'?'ox':'ix'));S.cats.splice(i,0,{id:uid()+'c',kind:v.kind,name:v.name.trim()})}toast('Категорію збережено')},
+ save(v){if(!v.name.trim())return ['Впиши назву','name'];if(c)put('cats',c.id,{name:v.name.trim()});else{S.cats.push({id:uid()+'c',kind:v.kind,name:v.name.trim()});sort('cats',S.cats)}toast('Категорію збережено')},
  extra:c?[['Видалити категорію',()=>change('Категорію видалено, її записи тепер в «Інше»',()=>{const x=c.kind==='out'?'ox':'ix';for(const r of [...S.recs,...S.plans])if(r.cat===c.id)r.cat=x;S.cats=S.cats.filter(y=>y.id!==c.id)}),'red']]:[]});
-const rateForm=()=>form({v:{USD:back(S.rates.USD),EUR:back(S.rates.EUR)},title:()=>'Курс валют',f:()=>[{k:'USD',type:'sum',label:'1 долар, ₴'},{k:'EUR',type:'sum',label:'1 євро, ₴'},{type:'hint',label:'Старі записи залишаться за тим курсом, який був у день запису'}],save(v){const u=parse(v.USD),e=parse(v.EUR);if(!(u>0))return ['Впиши курс, наприклад 44,82','USD'];if(!(e>0))return ['Впиши курс, наприклад 47,94','EUR'];S.rates={USD:u,EUR:e,date:now()};toast('Курс збережено')}});
+const rateForm=()=>form({v:{USD:back(S.rates.USD),EUR:back(S.rates.EUR)},title:()=>'Курс валют',f:()=>[{k:'USD',type:'sum',label:'1 долар, ₴'},{k:'EUR',type:'sum',label:'1 євро, ₴'},{type:'hint',label:'Старі записи залишаться за тим курсом, який був у день запису'}],save(v){const u=parse(v.USD),e=parse(v.EUR);if(!(u>0))return ['Впиши курс, наприклад 44,82','USD'];if(!(e>0))return ['Впиши курс, наприклад 47,94','EUR'];S.rates={USD:u,EUR:e,date:now()};if(!demo)Cloud.rates(S.rates).catch(net);toast('Курс збережено')}});
 const show=(f)=>{F={q:'',who:'',cat:'',...f};go('recs')},perF=x=>{const R=range(st.t,st.o);show({kind:st.k,a:R.a,b:R.b,lbl:`${st.k==='out'?'Витрати':'Доходи'}: ${R.name}`,...x})};
 
-const A={demo(){demo=true;sample();me='p1';go('home')},own(){demo=false;S=null;me='';draw();scrollTo(0,0);$('h-name').focus()},rec:()=>recForm(),
- edit(id){const r=by('recs',id);r.kind==='goal'?topForm(by('goals',r.goal),r):recForm(r)},all:()=>show({}),acc:id=>show({acc:id,lbl:'Рахунок: '+by('accs',id).name}),cat:id=>perF({cat:id}),who:id=>perF({who:id}),untag(){F={q:F.q,who:F.who,cat:F.cat};list()},more(){more+=100;list()},
+const A={demo(){demo=true;sample();me='p1';go('home')},own(){demo=false;S=null;me='';mode='out';authView(true);draw();scrollTo(0,0)},rec:()=>recForm(),
+ edit(id){const r=by('recs',id);if(r.kind==='goal'&&!by('goals',r.goal))return;r.kind==='goal'?topForm(by('goals',r.goal),r):recForm(r)},all:()=>show({}),acc:id=>show({acc:id,lbl:'Рахунок: '+by('accs',id).name}),cat:id=>perF({cat:id}),who:id=>perF({who:id}),untag(){F={q:F.q,who:F.who,cat:F.cat};list()},more(){more+=100;list()},
  t(x){st.t=x;st.o=0;draw()},o(x){st.o=Math.min(0,st.o+ +x);draw()},at(x){st.o=+x;draw()},k(x){st.k=x;draw()},
  top:id=>topForm(by('goals',id)),goal:id=>goalForm(id&&by('goals',id)),plan:id=>planForm(id&&by('plans',id)),account:id=>accForm(id&&by('accs',id)),person:id=>personForm(id&&by('people',id)),cat1:id=>catForm(id&&by('cats',id)),rates:rateForm,
  pay(id){const p=by('plans',id),c=curA(p.acc);change(p.kind==='in'?'Дохід записано':'Витрату записано',()=>{S.recs.push({id:uid(),t:Date.now(),kind:p.kind,sum:p.sum,cat:p.cat,acc:p.acc,who:mine(),date:now(),note:p.title,...(c!=='UAH'?{rate:rate(c)}:{})});p.next=p.every==='w'?plus(p.next,7):addM(p.next,p.every==='y'?12:1,p.day)})},
  theme(x){document.documentElement.dataset.t=x;store('fin-theme',x);bar();draw()},undo(){const f=undo;undo=null;$('toast').hidden=true;f?.()},close:()=>$('df').close(),ex(i){const f=c0.extra[i][1];$('df').close();f()},no:()=>$('dq').close(),yes(){$('dq').close();yes?.()},
- wipe:()=>ask('Видалити всі дані?','Усі записи, рахунки й цілі на цьому пристрої зникнуть назавжди.','Видалити все',()=>{S=null;me='';try{for(const k of [KEY,'fin-me','fin-acc'])localStorage.removeItem(k)}catch(e){}view='home';draw();scrollTo(0,0)})};
+ swap(){authView(!fresh)},forgot(){const m=$('a-mail').value.trim();say('aok','');if(!m){say('aerr','Впиши пошту, і ми надішлемо лист для зміни пароля');return $('a-mail').focus()}say('aerr','');busy($('a-forgot'),()=>Cloud.reset(m)).then(()=>say('aok','Якщо такий акаунт є, лист уже в дорозі. Перевір також «Спам»'),e=>say('aerr',why(e)))},
+ start(){busy(btn,()=>Cloud.create(user.displayName||'Родина',blank('').rates)).catch(net)},
+ verify(){busy(btn,()=>Cloud.verify()).then(()=>toast('Лист надіслано на '+user.email),e=>toast(why(e)))},check(){busy(btn,look).then(()=>{if(!user.emailVerified)toast('Пошту ще не підтверджено. Відкрий лист і натисни посилання');else if(!inv.length)toast('Запрошень на цю пошту поки немає')},net)},
+ join(id){busy(btn,()=>Cloud.join(id)).then(()=>{store('fin-fam',id);inv=inv.filter(f=>f.id!==id);const f=fams.find(f=>f.id===id);if(f&&fid!==id)openFam(f);draw();toast('Тепер ви ведете облік разом')},()=>toast('Не вдалося приєднатися. Можливо, запрошення скасували'))},
+ fam(id){store('fin-fam',id);openFam(fams.find(f=>f.id===id));go('home')},
+ pass(){busy(btn,()=>Cloud.reset(user.email)).then(()=>toast('Лист для зміни пароля надіслано на твою пошту'),e=>toast(why(e)))},
+ out(){busy(btn,async()=>{if(!await Cloud.synced(5000))return toast('Є записи, які ще не збереглися. Підключись до інтернету й спробуй ще раз');await Cloud.signOut();location.reload()}).catch(net)},
+ leave:()=>ask('Вийти зі спільного обліку?','Твої записи залишаться в родини, але ти їх більше не бачитимеш.','Вийти',async()=>{try{const x=by('people',me);if(x){delete x.uid;await Cloud.push(S)}await Cloud.leave(fam);try{localStorage.removeItem('fin-fam')}catch(e){}}catch(e){net()}}),
+ del:()=>form({v:{pass:''},title:()=>'Видалити акаунт',btn:'Видалити назавжди',f:()=>[{type:'hint',label:fams.some(f=>f.uids.length<2)?'Облік, який ведеш лише ти, зникне назавжди з усіма записами. Спільний залишиться в рідних.':'Спільні записи залишаться в рідних, а твій акаунт зникне.'},{k:'pass',type:'pass',label:'Пароль'}],save(v){if(!v.pass)return ['Впиши пароль','pass'];const b=$('ff').querySelector('.main');busy(b,()=>Cloud.remove(v.pass)).then(()=>{try{localStorage.removeItem('fin-fam')}catch(e){}location.reload()},e=>{$('ferr').textContent=/invalid-credential|wrong-password/.test(e?.code)?'Неправильний пароль':why(e);$('ferr').hidden=false});return ['Видаляю…','x']}})};
+
 const bar=()=>document.querySelector('meta[name=theme-color]').content=document.documentElement.dataset.t==='light'?'#f1f3f7':'#1c1c1e';
-document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){if(g.dataset.go==='recs')F={q:'',who:'',cat:''};return go(g.dataset.go)}const b=e.target.closest('[data-a]');if(!b)return;const [n,...x]=b.dataset.a.split(':');A[n](x.join(':')||undefined)});
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){if(g.dataset.go==='recs')F={q:'',who:'',cat:''};return go(g.dataset.go)}const b=e.target.closest('[data-a]');if(!b)return;const [n,...x]=b.dataset.a.split(':');btn=b;A[n](x.join(':')||undefined)});
 $('q').oninput=e=>{F.q=e.target.value;list()};$('f-who').onchange=e=>{F.who=e.target.value;list()};$('f-cat').onchange=e=>{F.cat=e.target.value;list()};
-$('hf').onsubmit=e=>{e.preventDefault();const n=$('h-name').value.trim();$('herr').hidden=!!n;if(!n){$('herr').textContent='Впиши своє імʼя';$('h-name').focus();return}S=blank(n);me='p1';store('fin-me',me);demo=false;save();go('home')};
-try{S=JSON.parse(load(KEY))}catch(e){}me=load('fin-me')||'p1';bar();draw();
+// ---- вхід, запрошення і спільний облік
+const ERR={'auth/invalid-email':'Перевір адресу пошти','auth/invalid-credential':'Неправильна пошта або пароль','auth/user-not-found':'Неправильна пошта або пароль','auth/wrong-password':'Неправильна пошта або пароль','auth/email-already-in-use':'Акаунт із цією поштою вже є. Натисни «Вже є акаунт»','auth/weak-password':'Пароль має містити щонайменше 6 символів','auth/password-does-not-meet-requirements':'Пароль занадто простий, зроби його довшим','auth/too-many-requests':'Забагато спроб. Зачекай кілька хвилин','auth/network-request-failed':'Немає звʼязку. Перевір інтернет'};
+const say=(id,t)=>{$(id).textContent=t;$(id).hidden=!t};
+function authView(c){fresh=c;$('a-nl').hidden=!c;$('a-go').textContent=c?'Створити акаунт':'Увійти';$('a-swap').textContent=c?'Вже є акаунт? Увійти':'Немає акаунта? Створити';$('a-forgot').hidden=c;$('a-pass').autocomplete=c?'new-password':'current-password';$('a-pass').placeholder=c?'Щонайменше 6 символів':'';say('aerr','');say('aok','')}
+$('fa').onsubmit=e=>{e.preventDefault();say('aerr','');say('aok','');const n=$('a-name').value.trim(),m=$('a-mail').value.trim(),p=$('a-pass').value,bad=(t,i)=>{say('aerr',t);$(i).focus()};
+ if(!Cloud)return say('aerr','Вхід ще налаштовується. Поки що можна подивитися приклад');if(fresh&&!n)return bad('Впиши імʼя','a-name');if(!m)return bad('Впиши пошту','a-mail');if(!p)return bad('Впиши пароль','a-pass');
+ busy($('a-go'),()=>fresh?Cloud.signUp(m,p,n):Cloud.signIn(m,p)).then(()=>{$('a-pass').value='';draw()},x=>say('aerr',why(x)))};
+const invCard=f=>`<div class="card"><b>${esc(f.title)} запрошує тебе вести спільний облік</b><button class="main" data-a="join:${esc(f.id)}">Приєднатися</button></div>`;
+const setup=()=>`${inv.map(invCard).join('')}${inv.length?'':user?.emailVerified?`<div class="card"><h2>Чекаєш на запрошення?</h2><p class="mut">Попроси рідних додати тебе за поштою ${esc(user.email)}</p><button data-a="check">Перевірити запрошення</button></div>`:`<div class="card"><h2>Тебе запросили рідні?</h2><p class="mut">Спершу підтвердь пошту: відкрий лист на ${esc(user?.email)} і натисни посилання. Перевір також «Спам».</p><button class="main" data-a="check">Пошту підтверджено</button><button data-a="verify">Надіслати лист ще раз</button></div>`}
+<div class="card"><h2>Новий облік</h2><p class="mut">Почни вести його тут, а потім додай рідних за їхньою поштою</p><button class="${inv.length?'':'main'}" data-a="start">Створити новий облік</button></div><button class="txt" data-a="out">Вийти з акаунта</button>`;
+const account=()=>`<div class="card"><h2>Акаунт</h2><p style="margin-top:8px;overflow-wrap:anywhere">${esc(user?.email)}</p>${user?.emailVerified?'':'<p class="mut" style="margin:4px 0">Пошту ще не підтверджено</p><button data-a="verify">Надіслати лист ще раз</button><br>'}${fams.filter(f=>f.id!==fid).map(f=>`<button class="txt" data-a="fam:${esc(f.id)}">Перейти до обліку: ${esc(f.title)}${f.owner===user?.uid?' (мій)':''}</button><br>`).join('')}<button class="txt" data-a="pass">Змінити пароль</button><br><button class="txt" data-a="out">Вийти з акаунта</button><br>${fam?.uids.length>1?'<button class="txt red" data-a="leave">Вийти зі спільного обліку</button><br>':''}<button class="txt red" data-a="del">Видалити акаунт</button></div>`;
+async function look(){if(!user)return;await Cloud.refresh();user=Cloud.user();if(!user)return;inv=await Cloud.invites();draw()}
+function closeFam(){Cloud.close();fid='';fam=null;S=null;ready=false;me='';if($('df').open)$('df').close()}
+function openFam(f){closeFam();fid=f.id;fam=f;mode='in';S={people:[],accs:[],recs:[],plans:[],goals:[],cats:[],rates:f.rates};const got={};let first=false;
+ Cloud.open(f.id,(k,L,server)=>{if(fid!==f.id)return;S[k]=sort(k,L);if(server)got[k]=1;me=S.people.find(p=>p.uid===user.uid)?.id||'';if(!first&&KS.every(k=>got[k])){first=true;begin()}ready=!!(S.people.length&&S.accs.length&&S.cats.length&&me);draw()},()=>{if(fams.some(x=>x.id===f.id))setTimeout(()=>{if(fid===f.id&&fams.some(x=>x.id===f.id))toast('Немає доступу до записів. Закрий і відкрий додаток')},3000)})}
+// перше відкриття: новий облік наповнюємо, а запрошеного поєднуємо з імʼям, під яким його додали
+function begin(){if(!S.cats.length){if(fam.owner!==user.uid)return;let o=null;try{o=JSON.parse(load(KEY))}catch(e){}const old=!!o?.people?.length;if(!old)o=blank(user.displayName||'Я');const p=o.people.find(x=>x.id===load('fin-me'))||o.people[0];p.uid=user.uid;o.people.forEach((x,i)=>x.t=x.t||i+1);
+  for(const k of KS)S[k]=sort(k,o[k]);me=p.id;if(old&&o.rates){S.rates=o.rates;Cloud.rates(o.rates).catch(()=>{})}Cloud.push(S).then(()=>{if(old)try{localStorage.removeItem(KEY)}catch(e){}},net);return}
+ if(me)return;const m=user.email.toLowerCase(),p=S.people.find(x=>x.mail===m&&!x.uid);if(p){p.uid=user.uid;delete p.mail;me=p.id}else{me=uid();S.people.push({id:me,name:user.displayName||m.split('@')[0],uid:user.uid,t:Date.now()})}save()}
+authView(false);if(!Cloud){mode='out';authView(true)}bar();draw();
+Cloud?.onUser(u=>{user=u;inv=[];if(!u){closeFam();fams=[];if(!demo)mode='out';return draw()}
+ demo=false;S=null;mode='load';draw();look().catch(()=>{});
+ Cloud.families((L,server)=>{fams=L;if(!L.length){if(!server)return;if(fid)closeFam();const was=mode;mode='setup';if(was!=='setup'||!$('setup').innerHTML)draw();return}
+  const w=L.find(f=>f.id===load('fin-fam'))||L.find(f=>f.id===fid)||L.find(f=>f.owner!==u.uid)||L.sort((a,b)=>a.created-b.created)[0];
+  if(w.id!==fid)openFam(w);else{fam=w;S.rates=w.rates}draw()},()=>toast('Немає доступу до бази. Перевір інтернет і відкрий додаток ще раз'))});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&user)look().catch(()=>{})});
 // після опівночі або повернення в застосунок дати мають бути сьогоднішні
-let seen=now();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&seen!==now()&&!document.querySelector('dialog[open]')){seen=now();draw()}});
+let seen=now();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S&&seen!==now()&&!document.querySelector('dialog[open]')){seen=now();draw()}});
 // нова версія: перевіряємо щоразу, як додаток відкривають, і перезапускаємо, коли нічого не заповнюють
-if('serviceWorker' in navigator){const w=navigator.serviceWorker;let had=!!w.controller,fresh=false;const again=()=>{if(fresh&&!demo&&!document.querySelector('dialog[open]')&&!$('h-name').value){fresh=false;location.reload()}};
+if('serviceWorker' in navigator){const w=navigator.serviceWorker;let had=!!w.controller,fresh=false;const again=()=>{if(fresh&&!demo&&!document.querySelector('dialog[open]')&&!$('a-mail').value&&!$('a-pass').value){fresh=false;location.reload()}};
  w.addEventListener('controllerchange',()=>{if(had){fresh=true;again()}had=true});for(const d of document.querySelectorAll('dialog'))d.addEventListener('close',()=>setTimeout(again,1500));
  w.register('sw.js',{updateViaCache:'none'}).then(r=>document.addEventListener('visibilitychange',()=>{if(!document.hidden){again();r.update().catch(()=>{})}})).catch(()=>{})}
 }

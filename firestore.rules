@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function me() { return request.auth.uid; }
+    function mail() { return request.auth.token.email.lower(); }
+    function member(d) { return request.auth != null && me() in d.uids; }
+    // запрошення діє лише для підтвердженої пошти
+    function invited(d) { return request.auth != null && request.auth.token.email_verified == true && mail() in d.invited; }
+
+    match /families/{f} {
+      allow read: if member(resource.data);
+      allow read: if invited(resource.data);
+      allow create: if request.auth != null && request.resource.data.owner == me()
+        && request.resource.data.uids == [me()] && request.resource.data.invited == [];
+      // учасник: курс валют і запрошення
+      allow update: if member(resource.data) && request.resource.data.invited.size() <= 20
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['invited', 'rates']);
+      // запрошений приєднується: додає лише себе і прибирає лише свою пошту
+      allow update: if invited(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uids', 'invited'])
+        && request.resource.data.uids == resource.data.uids.concat([me()])
+        && request.resource.data.invited == resource.data.invited.removeAll([mail()]);
+      // учасник виходить сам; якщо це власник, передає облік іншому учаснику
+      allow update: if member(resource.data) && request.resource.data.uids.size() > 0
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uids', 'owner'])
+        && request.resource.data.uids == resource.data.uids.removeAll([me()])
+        && (resource.data.owner == me() ? request.resource.data.owner in request.resource.data.uids
+                                        : request.resource.data.owner == resource.data.owner);
+      // власник забирає доступ в іншого
+      allow update: if member(resource.data) && resource.data.owner == me()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uids'])
+        && resource.data.uids.hasAll(request.resource.data.uids) && me() in request.resource.data.uids;
+      allow delete: if member(resource.data) && resource.data.uids.size() == 1;
+
+      match /{kind}/{id} {
+        allow read, write: if kind in ['people', 'accs', 'recs', 'plans', 'goals', 'cats']
+          && member(get(/databases/$(db)/documents/families/$(f)).data);
+      }
+    }
+  }
+}
