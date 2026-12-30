@@ -127,7 +127,7 @@ const blank=name=>({people:[{id:'p1',name}],accs:[{id:'a1',name:'Картка',c
 let S=null,demo=false,mode='load',ready=false,user=null,fid='',fam=null,fams=[],inv=[],view='home',me='',st={t:'m',o:0,k:'out'},F={q:'',who:'',cat:''},more=60;
 const store=(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}},load=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
 const KS=['people','accs','recs','plans','goals','cats'],Cloud=window.Cloud;
-const save=()=>{if(!demo&&fid)Cloud.push(S).catch(()=>toast('Не вдалося зберегти. Перевір інтернет і спробуй ще раз'))};
+const save=()=>{if(!demo&&fid)Cloud.push(S).then(()=>flush(),()=>toast('Не вдалося зберегти. Перевір інтернет і спробуй ще раз'))};
 // порядок: люди за часом додавання, категорії стандартні, свої, наприкінці «Інше»
 const cn=c=>c.id==='ox'||c.id==='ix'?9:/^[oi]\d$/.test(c.id)?+c.id[1]:8,sort=(k,L)=>k==='cats'?L.sort((a,b)=>(a.kind<b.kind?1:a.kind>b.kind?-1:0)||cn(a)-cn(b)||(a.id<b.id?-1:1)):k==='people'?L.sort((a,b)=>(a.t||0)-(b.t||0)):L;
 const by=(k,id)=>S[k].find(x=>x.id===id),rate=c=>c==='UAH'?1:S.rates[c],curOf=r=>by('accs',r.acc)?.cur||'UAH',inU=r=>r.sum*(r.rate||1);
@@ -187,7 +187,7 @@ ${sec('Цілі','goal',S.goals.map(g=>row('goal:'+g.id,g.name,`${money(have(g),
 ${sec('Категорії','cat1',`<div class="chips" style="margin-top:10px">${S.cats.filter(c=>!/x$/.test(c.id)).map(c=>`<button data-a="cat1:${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>`)}
 <div class="card"><div class="hd"><h2>Курс валют</h2><button class="txt" data-a="rates">Змінити</button></div><p style="margin-top:8px">1 $ = ${num(S.rates.USD)} ₴, 1 € = ${num(S.rates.EUR)} ₴</p><small>Станом на ${dm(S.rates.date)}</small></div>
 <div class="card"><h2 style="margin-bottom:10px">Тема</h2><div class="seg" role="group" aria-label="Тема" style="margin:0;background:var(--bg)"><button data-a="theme:dark" aria-pressed="${th==='dark'}">Темна</button><button data-a="theme:light" aria-pressed="${th==='light'}">Світла</button></div></div>
-${demo?'':account()}`}
+${demo?'':bellCard()+account()}`}
 };
 function list(){const o=(v,L,all)=>`<option value="">${all}</option>`+L.map(x=>`<option value="${esc(x.id)}"${x.id===v?' selected':''}>${esc(x.name)}</option>`).join('');$('q').value=F.q;$('f-who').innerHTML=o(F.who,S.people,'Уся родина');
  $('f-cat').innerHTML=o(F.cat,S.cats.map(c=>c.id==='ix'?{...c,name:'Інше (дохід)'}:c),'Усі категорії');
@@ -235,7 +235,7 @@ const recForm=(r,pre)=>form({v:r?{...r,sum:back(r.sum),sumTo:back(r.sumTo)}:{kin
  save(v){const s=parse(v.sum),m=v.kind==='move',c=curA(v.acc);if(!(s>0))return [bad,'sum'];if(!m&&!v.cat)return ['Вибери категорію','cat'];if(!v.date)return ['Вибери дату','date'];if(m&&v.to===v.acc)return ['Вибери два різні рахунки','to'];
   const o={kind:v.kind,sum:s,acc:v.acc,who:v.who,date:v.date,note:v.note.trim(),t:r?.t||Date.now()};if(m){o.to=v.to;o.sumTo=curA(v.to)===c?s:parse(v.sumTo);if(!(o.sumTo>0))return ['Впиши, скільки зайшло на рахунок','sumTo']}else o.cat=v.cat;
   if(c!=='UAH')o.rate=r&&r.rate&&curA(r.acc)===c?r.rate:rate(c);
-  if(r)S.recs[S.recs.findIndex(x=>x.id===r.id)]={id:r.id,...o};else{S.recs.push({id:uid(),...o});store('fin-acc',v.acc)}toast('Збережено')},
+  if(r)S.recs[S.recs.findIndex(x=>x.id===r.id)]={id:r.id,...o};else{const n={id:uid(),...o};S.recs.push(n);tell(n);store('fin-acc',v.acc)}toast('Збережено')},
  extra:r?[['Видалити запис',()=>change('Запис видалено',()=>S.recs=S.recs.filter(x=>x.id!==r.id)),'red']]:[]});
 const topForm=(g,r)=>form({v:r?{dir:r.sum<0?'-':'+',sum:back(Math.abs(r.sum)),acc:r.acc,date:r.date,who:r.who}:{dir:'+',sum:'',acc:(S.accs.find(a=>a.cur===g.cur)||S.accs[0]).id,date:now(),who:mine()},title:()=>g.name,
  f:v=>[{k:'dir',type:'seg',aria:'Дія',opts:[['+','Відкласти'],['-','Зняти']]},{k:'sum',type:'sum',big:1,label:'Сума, '+SYM[curA(v.acc)]},{k:'acc',type:'select',label:v.dir==='+'?'З рахунку':'Повернути на рахунок',opts:accOpt()},...(curA(v.acc)!==g.cur?[{type:'hint',label:`У ціль зарахується в ${SYM[g.cur]} за курсом із розділу «Родина»`}]:[]),{k:'who',type:'chips',label:'Хто',opts:opt('people')},{k:'date',type:'date',label:'Дата'}],
@@ -268,11 +268,30 @@ const catForm=c=>form({v:c?{...c}:{kind:'out',name:''},title:()=>c?'Катего
 const rateForm=()=>form({v:{USD:back(S.rates.USD),EUR:back(S.rates.EUR)},title:()=>'Курс валют',f:()=>[{k:'USD',type:'sum',label:'1 долар, ₴'},{k:'EUR',type:'sum',label:'1 євро, ₴'},{type:'hint',label:'Старі записи залишаться за тим курсом, який був у день запису'}],save(v){const u=parse(v.USD),e=parse(v.EUR);if(!(u>0))return ['Впиши курс, наприклад 44,82','USD'];if(!(e>0))return ['Впиши курс, наприклад 47,94','EUR'];S.rates={USD:u,EUR:e,date:now()};if(!demo)Cloud.rates(S.rates).catch(net);toast('Курс збережено')}});
 const show=(f)=>{F={q:'',who:'',cat:'',...f};go('recs')},perF=x=>{const R=range(st.t,st.o);show({kind:st.k,a:R.a,b:R.b,lbl:`${st.k==='out'?'Витрати':'Доходи'}: ${R.name}`,...x})};
 
-const A={demo(){demo=true;sample();me='p1';go('home')},own(){demo=false;S=null;me='';mode='out';authView(true);draw();scrollTo(0,0)},rec:()=>recForm(),
+// ---- сповіщення рідним про нові витрати й доходи
+const PN=window.PUSH,canPush='serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;let bell=false,busyQ=false;
+const queue=f=>{let q=[];try{q=JSON.parse(load('fin-nq'))||[]}catch(e){}if(f){q=f(q);store('fin-nq',JSON.stringify(q))}return q};
+// чекає в черзі на пристрої, доки запис не потрапить у базу: так сповіщення не губиться без інтернету
+const tell=r=>{if(demo||!PN||!fid||!(fam?.uids.length>1)||r.kind!=='in'&&r.kind!=='out')return;
+ queue(q=>[...q,{fid,id:r.id,ts:Date.now(),title:`${r.kind==='in'?'Дохід':'Витрата'}: ${by('cats',r.cat)?.name||'Інше'}, ${money(r.sum,curOf(r))}`,body:[whoName(r.who),by('accs',r.acc)?.name,r.note].filter(Boolean).join(', ')}].slice(-30))};
+async function flush(){if(busyQ||!PN)return;busyQ=true;try{for(let n;n=queue()[0];){
+  if(Date.now()-n.ts<864e5&&(n.fid!==fid||by('recs',n.id))){const r=await fetch(PN.url,{method:'POST',keepalive:true,headers:{authorization:'Bearer '+await Cloud.token(),'content-type':'application/json'},body:JSON.stringify(n)});if(r.status>=500)break}
+  queue(q=>q.filter(x=>x.id!==n.id))}}catch(e){}finally{busyQ=false}}
+const subId=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s.endpoint)))].slice(0,20).map(x=>x.toString(16).padStart(2,'0')).join('');
+const keyB=()=>Uint8Array.from(atob(PN.key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const late=p=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('late')),15000))]);
+async function bellOn(){const m=(await navigator.serviceWorker.ready).pushManager,s=await m.getSubscription()||await m.subscribe({userVisibleOnly:true,applicationServerKey:keyB()});await late(Cloud.subscribe(await subId(s),s.toJSON()));store('fin-bell',user.uid);bell=true}
+async function bellOff(){bell=false;store('fin-bell','');if(!canPush)return;const s=await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();if(!s)return;const id=await subId(s);await s.unsubscribe();await late(Cloud.unsubscribe(id,fams.map(f=>f.id)))}
+// щоразу оновлюємо підписку: телефон може її змінити
+async function bellSync(){if(!PN||!canPush||Notification.permission!=='granted'||load('fin-bell')!==user?.uid)return;await bellOn();if(view==='fam')draw()}
+const bellCard=()=>!PN?'':`<div class="card"><h2>Сповіщення</h2><p class="mut" style="margin:6px 0 10px">${!canPush?'На айфоні вони працюють, лише якщо відкрити «Фінанси» з іконки на екрані «Додому»':Notification.permission==='denied'?'Їх заборонено на цьому телефоні. Дозволь сповіщення для «Фінансів» у налаштуваннях телефона':bell?'Увімкнено на цьому телефоні. Ти дізнаєшся, коли рідні додадуть витрату або дохід':'Дізнавайся одразу, коли рідні додають витрату або дохід'}</p>${canPush&&Notification.permission!=='denied'?`<button class="${bell?'':'main'}" data-a="bell">${bell?'Вимкнути сповіщення':'Увімкнути сповіщення'}</button>`:''}</div>`;
+
+const A={bell(){busy(btn,async()=>{if(bell){await bellOff();draw();return toast('Сповіщення вимкнено')}if(await Notification.requestPermission()!=='granted'){draw();return toast('Без дозволу телефона сповіщення не працюють')}await bellOn();draw();toast('Сповіщення увімкнено')}).catch(()=>{draw();toast('Не вдалося змінити сповіщення. Перевір інтернет і спробуй ще раз')})},
+ demo(){demo=true;sample();me='p1';go('home')},own(){demo=false;S=null;me='';mode='out';authView(true);draw();scrollTo(0,0)},rec:()=>recForm(),
  edit(id){const r=by('recs',id);if(r.kind==='goal'&&!by('goals',r.goal))return;r.kind==='goal'?topForm(by('goals',r.goal),r):recForm(r)},all:()=>show({}),acc:id=>show({acc:id,lbl:'Рахунок: '+by('accs',id).name}),cat:id=>perF({cat:id}),who:id=>perF({who:id}),untag(){F={q:F.q,who:F.who,cat:F.cat};list()},more(){more+=100;list()},
  t(x){st.t=x;st.o=0;draw()},o(x){st.o=Math.min(0,st.o+ +x);draw()},at(x){st.o=+x;draw()},k(x){st.k=x;draw()},
  top:id=>topForm(by('goals',id)),goal:id=>goalForm(id&&by('goals',id)),plan:id=>planForm(id&&by('plans',id)),account:id=>accForm(id&&by('accs',id)),person:id=>personForm(id&&by('people',id)),cat1:id=>catForm(id&&by('cats',id)),rates:rateForm,
- pay(id){const p=by('plans',id),c=curA(p.acc);change(p.kind==='in'?'Дохід записано':'Витрату записано',()=>{S.recs.push({id:uid(),t:Date.now(),kind:p.kind,sum:p.sum,cat:p.cat,acc:p.acc,who:mine(),date:now(),note:p.title,...(c!=='UAH'?{rate:rate(c)}:{})});p.next=p.every==='w'?plus(p.next,7):addM(p.next,p.every==='y'?12:1,p.day)})},
+ pay(id){const p=by('plans',id),c=curA(p.acc);change(p.kind==='in'?'Дохід записано':'Витрату записано',()=>{const n={id:uid(),t:Date.now(),kind:p.kind,sum:p.sum,cat:p.cat,acc:p.acc,who:mine(),date:now(),note:p.title,...(c!=='UAH'?{rate:rate(c)}:{})};S.recs.push(n);tell(n);p.next=p.every==='w'?plus(p.next,7):addM(p.next,p.every==='y'?12:1,p.day)})},
  theme(x){document.documentElement.dataset.t=x;store('fin-theme',x);bar();draw()},undo(){const f=undo;undo=null;$('toast').hidden=true;f?.()},close:()=>$('df').close(),ex(i){const f=c0.extra[i][1];$('df').close();f()},no:()=>$('dq').close(),yes(){$('dq').close();yes?.()},
  swap(){authView(!fresh)},forgot(){const m=$('a-mail').value.trim();say('aok','');if(!m){say('aerr','Впиши пошту, і ми надішлемо лист для зміни пароля');return $('a-mail').focus()}say('aerr','');busy($('a-forgot'),()=>Cloud.reset(m)).then(()=>say('aok','Якщо такий акаунт є, лист уже в дорозі. Перевір також «Спам»'),e=>say('aerr',why(e)))},
  start(){busy(btn,()=>Cloud.create(user.displayName||'Родина',blank('').rates)).catch(net)},
@@ -280,7 +299,7 @@ const A={demo(){demo=true;sample();me='p1';go('home')},own(){demo=false;S=null;m
  join(id){busy(btn,()=>Cloud.join(id)).then(()=>{store('fin-fam',id);inv=inv.filter(f=>f.id!==id);const f=fams.find(f=>f.id===id);if(f&&fid!==id)openFam(f);draw();toast('Тепер ви ведете облік разом')},()=>toast('Не вдалося приєднатися. Можливо, запрошення скасували'))},
  fam(id){store('fin-fam',id);openFam(fams.find(f=>f.id===id));go('home')},
  pass(){busy(btn,()=>Cloud.reset(user.email)).then(()=>toast('Лист для зміни пароля надіслано на твою пошту'),e=>toast(why(e)))},
- out(){busy(btn,async()=>{if(!await Cloud.synced(5000))return toast('Є записи, які ще не збереглися. Підключись до інтернету й спробуй ще раз');await Cloud.signOut();location.reload()}).catch(net)},
+ out(){busy(btn,async()=>{if(!await Cloud.synced(5000))return toast('Є записи, які ще не збереглися. Підключись до інтернету й спробуй ще раз');await bellOff().catch(()=>{});await Cloud.signOut();location.reload()}).catch(net)},
  leave:()=>ask('Вийти зі спільного обліку?','Твої записи залишаться в родини, але ти їх більше не бачитимеш.','Вийти',async()=>{try{const x=by('people',me);if(x){delete x.uid;await Cloud.push(S)}await Cloud.leave(fam);try{localStorage.removeItem('fin-fam')}catch(e){}}catch(e){net()}}),
  del:()=>form({v:{pass:''},title:()=>'Видалити акаунт',btn:'Видалити назавжди',f:()=>[{type:'hint',label:fams.some(f=>f.uids.length<2)?'Облік, який ведеш лише ти, зникне назавжди з усіма записами. Спільний залишиться в рідних.':'Спільні записи залишаться в рідних, а твій акаунт зникне.'},{k:'pass',type:'pass',label:'Пароль'}],save(v){if(!v.pass)return ['Впиши пароль','pass'];const b=$('ff').querySelector('.main');busy(b,()=>Cloud.remove(v.pass)).then(()=>{try{localStorage.removeItem('fin-fam')}catch(e){}location.reload()},e=>{$('ferr').textContent=/invalid-credential|wrong-password/.test(e?.code)?'Неправильний пароль':why(e);$('ferr').hidden=false});return ['Видаляю…','x']}})};
 
@@ -301,7 +320,7 @@ const account=()=>`<div class="card"><h2>Акаунт</h2><p style="margin-top:8
 async function look(){if(!user)return;await Cloud.refresh();user=Cloud.user();if(!user)return;inv=await Cloud.invites();draw()}
 function closeFam(){Cloud.close();fid='';fam=null;S=null;ready=false;me='';if($('df').open)$('df').close()}
 function openFam(f){closeFam();fid=f.id;fam=f;mode='in';S={people:[],accs:[],recs:[],plans:[],goals:[],cats:[],rates:f.rates};const got={};let first=false;
- Cloud.open(f.id,(k,L,server)=>{if(fid!==f.id)return;S[k]=sort(k,L);if(server)got[k]=1;me=S.people.find(p=>p.uid===user.uid)?.id||'';if(!first&&KS.every(k=>got[k])){first=true;begin()}ready=!!(S.people.length&&S.accs.length&&S.cats.length&&me);draw()},()=>{if(fams.some(x=>x.id===f.id))setTimeout(()=>{if(fid===f.id&&fams.some(x=>x.id===f.id))toast('Немає доступу до записів. Закрий і відкрий додаток')},3000)})}
+ Cloud.open(f.id,(k,L,server)=>{if(fid!==f.id)return;S[k]=sort(k,L);if(server)got[k]=1;me=S.people.find(p=>p.uid===user.uid)?.id||'';if(!first&&KS.every(k=>got[k])){first=true;begin();bellSync().catch(()=>{});Cloud.synced(15000).then(ok=>ok&&flush())}ready=!!(S.people.length&&S.accs.length&&S.cats.length&&me);draw()},()=>{if(fams.some(x=>x.id===f.id))setTimeout(()=>{if(fid===f.id&&fams.some(x=>x.id===f.id))toast('Немає доступу до записів. Закрий і відкрий додаток')},3000)})}
 // перше відкриття: новий облік наповнюємо, а запрошеного поєднуємо з імʼям, під яким його додали
 function begin(){if(!S.cats.length){if(fam.owner!==user.uid)return;let o=null;try{o=JSON.parse(load(KEY))}catch(e){}const old=!!o?.people?.length;if(!old)o=blank(user.displayName||'Я');const p=o.people.find(x=>x.id===load('fin-me'))||o.people[0];p.uid=user.uid;o.people.forEach((x,i)=>x.t=x.t||i+1);
   for(const k of KS)S[k]=sort(k,o[k]);me=p.id;if(old&&o.rates){S.rates=o.rates;Cloud.rates(o.rates).catch(()=>{})}Cloud.push(S).then(()=>{if(old)try{localStorage.removeItem(KEY)}catch(e){}},net);return}

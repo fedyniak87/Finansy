@@ -1,0 +1,3 @@
+# відправник сповіщень живе в server/, сам додаток викладає GitHub Pages
+[build]
+  base = "server"

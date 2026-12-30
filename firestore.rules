@@ -32,6 +32,13 @@ service cloud.firestore {
         && resource.data.uids.hasAll(request.resource.data.uids) && me() in request.resource.data.uids;
       allow delete: if member(resource.data) && resource.data.uids.size() == 1;
 
+      // сповіщення: кожен підписує лише себе, а застарілу підписку прибирає будь-хто з родини
+      match /subs/{id} {
+        allow read, delete: if member(get(/databases/$(db)/documents/families/$(f)).data);
+        allow create, update: if member(get(/databases/$(db)/documents/families/$(f)).data)
+          && request.resource.data.uid == me() && request.resource.data.endpoint is string && request.resource.data.endpoint.size() < 1000;
+      }
+
       match /{kind}/{id} {
         allow read, write: if kind in ['people', 'accs', 'recs', 'plans', 'goals', 'cats']
           && member(get(/databases/$(db)/documents/families/$(f)).data);
